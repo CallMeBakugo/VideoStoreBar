@@ -9,6 +9,7 @@ import re
 import signal
 import subprocess
 from collections.abc import Callable
+from pathlib import Path
 
 FORMATS = {
     "label_best": {
@@ -63,18 +64,18 @@ class Grabber:
     def default_outdir() -> str:
         return os.path.expanduser("~/Downloads")
 
-    def build_cmd(self, url: str, format_key: str, outdir: str) -> list[str]:
+    def build_cmd(self, format_key: str, outdir: str) -> list[str]:
         fmt = FORMATS.get(format_key)
         if fmt is None:
             raise ValueError(f"unknown format key: {format_key}")
-        url = url.strip()
-        if not url:
-            raise ValueError("empty URL")
         outdir = os.path.expanduser(outdir)
         os.makedirs(outdir, exist_ok=True)
         return [
             self.bin,
             "--ignore-config",
+            "--plugin-dirs", str(Path(__file__).resolve().parent / "plugins"),
+            "--use-postprocessor", "VideoStorePrivateArgs",
+            "--downloader", "native",
             *fmt["args"],
             "--no-playlist",
             "--playlist-items", "1",
@@ -83,41 +84,51 @@ class Grabber:
             "--restrict-filenames",
             "--newline",  # progress: one line per update, easy to parse
             "-o", os.path.join(outdir, OUTPUT_TEMPLATE),
-            "--", url,
+            "--batch-file", "-",
         ]
 
     def run(
         self,
         cmd: list[str],
+        url: str,
         on_progress: Callable[[float], None],
         on_file: Callable[[str], None],
     ) -> str:
         """Run the command synchronously; parse progress/dest from stdout."""
+        if not url or any(c.isspace() or ord(c) < 32 for c in url):
+            raise ValueError("expected a single URL")
         final_file = ""
-        proc = subprocess.Popen(
+        with subprocess.Popen(
             cmd,
+            stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             start_new_session=True,
-        )
-        self.proc = proc
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            line = line.strip()
-            m = PROGRESS_RE.search(line)
-            if m:
-                on_progress(float(m.group(1)))
-                continue
-            d = DEST_RE.search(line)
-            if d:
-                on_file(d.group(1))
-                continue
-            d = Merging_RE.search(line)
-            if d:
-                final_file = d.group(1)
-                on_file(final_file)
-        rc = proc.wait()
+        ) as proc:
+            self.proc = proc
+            assert proc.stdin is not None and proc.stdout is not None
+            try:
+                with proc.stdin:
+                    proc.stdin.write(url + "\n")
+            except BrokenPipeError:
+                pass  # The exit code below reports a failed or cancelled startup.
+            for line in proc.stdout:
+                line = line.strip()
+                m = PROGRESS_RE.search(line)
+                if m:
+                    on_progress(float(m.group(1)))
+                    continue
+                d = DEST_RE.search(line)
+                if d:
+                    on_file(d.group(1))
+                    continue
+                d = Merging_RE.search(line)
+                if d:
+                    final_file = d.group(1)
+                    on_file(final_file)
+            rc = proc.wait()
         if rc == 101:  # yt-dlp aborts when the single-video filter rejects a result.
             raise PlaylistRejected()
         if rc != 0:

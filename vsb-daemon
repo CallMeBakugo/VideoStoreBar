@@ -83,7 +83,7 @@ def get_url():
         parsed = urlsplit(url)
     except (ValueError, OSError, subprocess.SubprocessError):
         return None
-    if parsed.scheme in {"https", "http"} and parsed.hostname and not any(char.isspace() for char in url):
+    if parsed.scheme in {"https", "http"} and parsed.hostname and not any(char.isspace() or ord(char) < 32 for char in url):
         return url
     return None
 
@@ -126,9 +126,9 @@ def run_download(url, ready_fd):
     result = "failed"
     try:
         config = settings()
-        command = grabber.build_cmd(url, config["format"], config["outdir"])
+        command = grabber.build_cmd(config["format"], config["outdir"])
         if not cancelled:
-            grabber.run(command, on_progress=progress, on_file=lambda _: None)
+            grabber.run(command, url, on_progress=progress, on_file=lambda _: None)
             result = "completed"
     except PlaylistRejected:
         result = "playlist"

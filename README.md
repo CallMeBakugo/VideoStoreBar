@@ -16,6 +16,7 @@ omarchy plugin add https://github.com/CallMeBakugo/VideoStoreBar.git --enable
 
 - **Left-click** to open Paste or Cancel. Paste reads one HTTP or HTTPS URL, up to 8 KiB, from your clipboard. Playlist links are skipped. Choose a link to an individual video.
 - **Right-click** for format and download-folder settings. Pick best quality, cap the resolution at 1080p or 720p, or choose audio only.
+- The widget sends the link to yt-dlp over a private stdin pipe. Downloads that require passing a remote URL to an external helper fail before the helper starts. FFmpeg can still merge and convert downloaded files.
 - Downloads default to `~/Downloads`. The widget runs one download at a time and keeps the last result locally, without storing URL or filename history in its own state.
 
 ![Format and download-folder settings](docs-rightclick.png)
