@@ -2,7 +2,7 @@
 
 Download a video or extract audio from a clipboard link without leaving the Omarchy bar. Open the **VSB** badge, choose **Paste link**, and watch progress in the bar. Open the flyout again to cancel a running download.
 
-![VideoStoreBar paste flyout](preview.png)
+![VideoStoreBar showing an active download](preview.png)
 
 ## Install
 
