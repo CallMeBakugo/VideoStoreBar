@@ -83,7 +83,7 @@ def get_url():
         parsed = urlsplit(url)
     except (ValueError, OSError, subprocess.SubprocessError):
         return None
-    if parsed.scheme in {"https", "http"} and parsed.hostname and not any(char.isspace() or ord(char) < 32 for char in url):
+    if parsed.scheme == "https" and parsed.hostname and not any(char.isspace() or ord(char) < 32 for char in url):
         return url
     return None
 
@@ -126,9 +126,9 @@ def run_download(url, ready_fd):
     result = "failed"
     try:
         config = settings()
-        command = grabber.build_cmd(config["format"], config["outdir"])
+        command = grabber.build_cmd(config["format"])
         if not cancelled:
-            grabber.run(command, url, on_progress=progress, on_file=lambda _: None)
+            grabber.run(command, url, config["outdir"], on_progress=progress, on_file=lambda _: None)
             result = "completed"
     except PlaylistRejected:
         result = "playlist"
@@ -148,7 +148,7 @@ def start_download():
 
         url = get_url()
         if not url:
-            return {"error": "Copy one video URL to the clipboard (up to 8 KiB)."}
+            return {"error": "Copy one HTTPS video URL to the clipboard (up to 8 KiB)."}
 
         read_fd, write_fd = os.pipe()
         pid = os.fork()
@@ -200,6 +200,7 @@ def main():
     elif command == "settings":
         print(json.dumps(settings()))
     elif command == "set":
+        folder = sys.stdin.read() if sys.argv[2:] == ["--outdir-stdin"] else ""
         with (STATE_DIR / "settings.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             config = settings()
@@ -207,9 +208,9 @@ def main():
                 key, sep, value = argument.partition("=")
                 if sep and key == "format" and value in FORMATS:
                     config[key] = value
-                if sep and key == "outdir" and value:
-                    path = Path(value).expanduser()
-                    config[key] = os.path.normpath(path if path.is_absolute() else Path.home() / path)
+            if folder:
+                path = Path(folder).expanduser()
+                config["outdir"] = os.path.normpath(path if path.is_absolute() else Path.home() / path)
             write_json(SETTINGS_FILE, config)
         print(json.dumps(config))
     elif command == "start":

@@ -64,15 +64,14 @@ class Grabber:
     def default_outdir() -> str:
         return os.path.expanduser("~/Downloads")
 
-    def build_cmd(self, format_key: str, outdir: str) -> list[str]:
+    def build_cmd(self, format_key: str) -> list[str]:
         fmt = FORMATS.get(format_key)
         if fmt is None:
             raise ValueError(f"unknown format key: {format_key}")
-        outdir = os.path.expanduser(outdir)
-        os.makedirs(outdir, exist_ok=True)
         return [
             self.bin,
             "--ignore-config",
+            "--no-plugin-dirs",
             "--plugin-dirs", str(Path(__file__).resolve().parent / "plugins"),
             "--use-postprocessor", "VideoStorePrivateArgs",
             "--downloader", "native",
@@ -83,7 +82,7 @@ class Grabber:
             "--no-mtime",
             "--restrict-filenames",
             "--newline",  # progress: one line per update, easy to parse
-            "-o", os.path.join(outdir, OUTPUT_TEMPLATE),
+            "-o", OUTPUT_TEMPLATE,
             "--batch-file", "-",
         ]
 
@@ -91,15 +90,19 @@ class Grabber:
         self,
         cmd: list[str],
         url: str,
+        outdir: str,
         on_progress: Callable[[float], None],
         on_file: Callable[[str], None],
     ) -> str:
         """Run the command synchronously; parse progress/dest from stdout."""
         if not url or any(c.isspace() or ord(c) < 32 for c in url):
             raise ValueError("expected a single URL")
+        outdir = os.path.expanduser(outdir)
+        os.makedirs(outdir, exist_ok=True)
         final_file = ""
         with subprocess.Popen(
             cmd,
+            cwd=outdir,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

@@ -320,6 +320,17 @@ Panel {
 
   property var settingsJson: null
 
+  Process {
+    id: saveFolder
+    command: [root.daemonPath, "set", "--outdir-stdin"]
+    property string folder: ""
+    onStarted: {
+      write(folder)
+      folder = ""
+      stdinEnabled = false
+    }
+  }
+
   FileView {
     id: settingsFile
     path: root.stateDir + "/videostorebar/settings.json"
@@ -480,11 +491,10 @@ Panel {
 
                 function apply() {
                   var path = text.trim()
-                  if (path === "") return
-                  Quickshell.execDetached([
-                    root.daemonPath, "set",
-                    "outdir=" + path
-                  ])
+                  if (path === "" || saveFolder.running) return
+                  saveFolder.folder = path
+                  saveFolder.stdinEnabled = true
+                  saveFolder.running = true
                   root.settingsOpen = false
                 }
               }
